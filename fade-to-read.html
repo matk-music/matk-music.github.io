@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Read to Play</title>
+<title>Fade to Read</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Lexend:wght@400;500;600&family=Noto+Music&display=swap" rel="stylesheet">
 <style>
@@ -157,11 +157,31 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
 code{background:light-dark(#efe9fa,#2a1d47);padding:1px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
 @media(max-width:600px){.levels{grid-template-columns:repeat(5,minmax(0,1fr))}.levels button{font-size:0;min-height:48px;text-align:center}.levels button b{font-size:18px}.inst{grid-template-columns:1fr}#tempo{width:90px}}
 @media(prefers-reduced-motion:reduce){.blk.on{transform:none}.n .hl{transition:none}}
+/* ---------- Warm-up game ---------- */
+#gsheet{text-align:center}
+.gstage{border-radius:18px;padding:18px 12px;margin:6px 0 14px;background:#3a1a73;color:#fff;transition:background .15s}
+.gstage.listen{background:#3a1a73}.gstage.turn{background:#13b8cc;color:#0b1a2b}.gstage.count{background:#4b2a8a}
+.gstage.lava{background:#e8380d;animation:lavapulse .5s ease-in-out infinite alternate}
+@keyframes lavapulse{from{background:#e8380d}to{background:#ff8a00}}
+@media(prefers-reduced-motion:reduce){.gstage.lava{animation:none}}
+#gstat{font:600 clamp(34px,7vw,78px) Fredoka,sans-serif;line-height:1.05}
+#gsub{font-size:clamp(15px,2vw,22px);margin-top:6px;opacity:.9}
+#gbeats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;max-width:1000px;margin:0 auto}
+.gbeat{background:#fff;border:4px solid #ddd5ec;border-radius:18px;padding:10px 6px 12px;min-height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:transform .08s}
+.gbeat.on{transform:scale(1.06);box-shadow:0 0 0 6px #ff5fa2}
+.gbeat .gw{font:600 clamp(24px,4.4vw,52px) Fredoka,sans-serif;line-height:1}
+.gbeat .gz{font-size:clamp(12px,1.5vw,16px);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.gbeat svg{width:min(110px,80%);height:auto}
+.gbeat.hide>*{visibility:hidden}.gbeat.hide{background:#f4f1fa}
+#glevels{margin:14px 0}
+.gscore{display:flex;justify-content:center;gap:18px;flex-wrap:wrap;margin-top:12px;font-size:15px;color:#5d5475}
+.gscore b{font:600 20px Fredoka,sans-serif;color:#1d1530}
+@media(max-width:600px){.gbeat{min-height:110px}}
 </style>
 </head>
 <body>
 <header class="band"><div class="wrap">
-  <div><h1>Read <span>to</span> Play</h1>
+  <div><h1>Fade <span>to</span> Read</h1>
   <p id="shared" hidden></p>
   <p>Play first, read later. Each level strips back one support until students are reading standard notation for a tune they can already play.</p></div>
 </div></header>
@@ -171,6 +191,7 @@ code{background:light-dark(#efe9fa,#2a1d47);padding:1px 6px;border-radius:6px;fo
     <button type="button" data-mode="melody">Melody trainer</button>
     <button type="button" data-mode="drums">Drum trainer</button>
     <button type="button" data-mode="bucket">Bucket drums</button>
+    <button type="button" data-mode="game">Warm-up game</button>
     <button id="sharebtn" class="ghost teacher-only" type="button">Share with class</button>
     <button id="newtab" class="ghost" type="button" hidden>Open in new tab</button>
     <button id="big" class="ghost" type="button">Big screen</button>
@@ -226,6 +247,16 @@ code{background:light-dark(#efe9fa,#2a1d47);padding:1px 6px;border-radius:6px;fo
     <span id="bmutes" style="display:contents"></span>
   </div>
 
+  <div class="bar" id="gbar" hidden>
+    <button id="gplay" type="button">Start</button>
+    <label>Tempo <input id="gtempo" type="range" min="60" max="160" value="92"><span class="bpm" id="gbpmv">92 bpm</span></label>
+    <label class="chk"><input id="glava" type="checkbox" checked> Lava freezes</label>
+    <label class="chk"><input id="gfast" type="checkbox"> Speed up each round</label>
+    <label class="chk"><input id="ghide" type="checkbox"> Hide on your turn</label>
+    <label>Show <select id="gshow" aria-label="What the beat boxes show" style="min-height:36px;padding:0 8px"><option value="wd" selected>Words and hits</option><option value="w">Words only</option><option value="wn">Words and notes (later)</option></select></label>
+  </div>
+  <div class="levels" id="glevels" role="group" aria-label="Game level" hidden></div>
+
   <div class="levels" id="levels" role="group" aria-label="Support level"></div>
 
   <div class="sheet" id="dsheet" hidden>
@@ -248,6 +279,13 @@ code{background:light-dark(#efe9fa,#2a1d47);padding:1px 6px;border-radius:6px;fo
     <div id="bgrid"></div>
     <svg id="bscore" role="img" aria-label="Bucket drum notation"></svg>
     <p class="dtip">Tap a square to add a hit, then tap again to change the hand: R (right stick), L (left stick), B (both sticks), then off. Pick a group to see its part, or Full score to see everyone.</p>
+  </div>
+  <div class="sheet" id="gsheet" hidden>
+    <div class="sheet-head"><strong>Lava Chicken Echo</strong><span id="gdesc"></span></div>
+    <div class="gstage listen" id="gstage"><div id="gstat">Ready?</div><div id="gsub">Press Start. Listen to the bucket, then echo it back.</div></div>
+    <div id="gbeats"></div>
+    <div class="gscore"><span>Round <b id="ground">0</b></span><span>Tempo <b id="gbpmnow">92</b></span></div>
+    <p class="dtip">Steve = centre (one hit). La-va = rim (two quick hits). Chick-en = side (two quick hits). Shh = rest. When the screen says LAVA, sticks up and freeze: anyone still playing is out and becomes a judge. Space starts and stops, keys 1 to 5 change level.</p>
   </div>
   <div class="sheet" id="msheet">
     <div class="sheet-head"><strong id="ttl"></strong><span id="lvdesc"></span></div>
@@ -1431,7 +1469,7 @@ document.addEventListener('drop',e=>{e.preventDefault();dragN=0;document.body.cl
 const shiftN=(n,k)=>{if(n.rest)return n;const o=make(n.L,n.acc,n.oct+k,n.d,n.tie);o.t=n.t;if(n.ch)o.ch=n.ch.map(c=>make(c.L,c.acc,c.oct+k,0));return o};
 const shiftOct=k=>{stop();bandCache=null;shown().forEach(x=>{x.notes=x.notes.map(n=>shiftN(n,k))});tune.staves=staves;tune.notes=staves[0].notes;tune.src='';setView(mview);render()};
 $('octup').onclick=()=>shiftOct(1);$('octdn').onclick=()=>shiftOct(-1);
-document.addEventListener('keydown',e=>{if(e.target.matches('textarea,select,input'))return;if(e.code==='Space'){e.preventDefault();$(mode==='drums'?'dplay':mode==='bucket'?'bplay':'play').click()}if(/^Digit[1-5]$/.test(e.code))setLevel(+e.code.slice(5))});
+document.addEventListener('keydown',e=>{if(e.target.matches('textarea,select,input'))return;if(e.code==='Space'){e.preventDefault();$(mode==='game'?'gplay':mode==='drums'?'dplay':mode==='bucket'?'bplay':'play').click()}if(/^Digit[1-5]$/.test(e.code)){if(mode==='game')gSetLevel(+e.code.slice(5));else setLevel(+e.code.slice(5))}});
 
 /* ---------- Drum trainer ---------- */
 const DROWS=[
@@ -1685,7 +1723,10 @@ $('dgrid').addEventListener('click',e=>{
 function setMode(m){
   mode=m;store.set('mode',m);stop();dstop();bstop();
   document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===m));
-  const d=m==='drums',k=m==='bucket';$('mbar').hidden=d||k;$('msheet').hidden=d||k;$('dbar').hidden=!d;$('dsheet').hidden=!d;$('bbar').hidden=!k;$('bsheet').hidden=!k;
+  if(typeof gstop==='function')gstop();
+  const d=m==='drums',k=m==='bucket',gm=m==='game';$('mbar').hidden=d||k||gm;$('msheet').hidden=d||k||gm;$('dbar').hidden=!d;$('dsheet').hidden=!d;$('bbar').hidden=!k;$('bsheet').hidden=!k;
+  $('gbar').hidden=!gm;$('gsheet').hidden=!gm;$('glevels').hidden=!gm;$('levels').hidden=gm;
+  if(gm){gdraw();return}
   fillLevels();d?drawDrums():k?drawBucket():render();
 }
 document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>setMode(b.dataset.mode));
@@ -2315,6 +2356,93 @@ async function readHash(given){
   }
 }
 window.addEventListener('hashchange',()=>readHash());
+
+/* ---------- Warm-up game: Lava Chicken Echo ----------
+   The bucket plays a one-bar call, the class echoes it in the next bar over a quiet click.
+   Tokens per beat: S Steve (centre, crotchet), L la-va (rim, two quavers), C chick-en (side, two quavers), - rest.
+   Lava freezes: a silent red bar where everyone must hold sticks up. */
+const GT={S:{w:'Steve',z:'c',zn:'Centre',n:1},L:{w:'la-va',z:'r',zn:'Rim',n:2},C:{w:'chick-en',z:'s',zn:'Side',n:2},'-':{w:'shh',z:null,zn:'Rest',n:0}};
+const GLV=[
+ {name:'Steve',desc:'Steve only: one hit on the centre',pool:['SSSS','SSS-','S-S-','SS-S','S-SS']},
+ {name:'Lava',desc:'Steve and la-va (rim)',pool:['SLSL','SSLL','LLS-','LSLS','L-L-','SLS-','LLLS']},
+ {name:'Chicken',desc:'Add chick-en (side)',pool:['SLC-','SCSC','CCS-','SLCS','CLS-','SSC-','SLC-']},
+ {name:'Mixed',desc:'Everything, with rests in tricky places',pool:['LCS-','C-LS','SLCC','-SLC','LLC-','CSL-','LC-S','-LC-']},
+ {name:'Boss level',desc:'Everything, faster every round',pool:null}];
+GLV[4].pool=[...GLV[1].pool,...GLV[2].pool,...GLV[3].pool];
+let glevel=Math.max(1,Math.min(5,+store.get('glevel',1)||1)),gplaying=false,gtimer=0,graf=0,gq=[],gnext=0,gbeat=0,gbar=null,gpat='SSSS',gprev='',ground=0,gbpm=92,glastLava=true;
+function gNotes(tok){
+  const ink='#1d1530',head=x=>`<ellipse cx="${x}" cy="72" rx="11" ry="8" transform="rotate(-20 ${x} 72)" fill="${ink}"/>`;
+  if(tok==='S')return `<svg viewBox="0 0 80 90" aria-hidden="true">${head(36)}<rect x="44" y="14" width="3.4" height="58" fill="${ink}"/></svg>`;
+  if(tok==='-')return `<svg viewBox="0 0 80 90" aria-hidden="true"><path d="M33 14L49 33Q42 40 42 47Q44 54 51 62Q40 57 35 62Q31 68 38 78Q24 70 30 60Q34 54 43 56L31 40Q37 33 38 28Z" fill="${ink}"/></svg>`;
+  return `<svg viewBox="0 0 80 90" aria-hidden="true">${head(20)}${head(55)}<rect x="28" y="16" width="3.4" height="56" fill="${ink}"/><rect x="63" y="16" width="3.4" height="56" fill="${ink}"/><rect x="28" y="14" width="38.4" height="9" fill="${ink}"/></svg>`;
+}
+function gDots(tok,col){
+  if(tok==='-')return `<svg viewBox="0 0 80 50" aria-hidden="true"><rect x="22" y="22" width="36" height="6" rx="3" fill="#c9c1db"/></svg>`;
+  if(tok==='S')return `<svg viewBox="0 0 80 50" aria-hidden="true"><circle cx="40" cy="25" r="20" fill="${col}"/></svg>`;
+  return `<svg viewBox="0 0 80 50" aria-hidden="true"><circle cx="21" cy="25" r="14" fill="${col}"/><circle cx="59" cy="25" r="14" fill="${col}"/></svg>`;
+}
+function gBeatsHTML(pat,hide){
+  const sh=$('gshow').value||'wd';
+  return [...pat].map((t,i)=>{const g=GT[t],col=g.z?BR[g.z].col:'#9a90b0';
+    return `<div class="gbeat${hide?' hide':''}" data-gb="${i}" style="border-color:${col}"><div class="gw" style="color:${col}">${g.w}</div>${sh==='wd'?gDots(t,col):sh==='wn'?gNotes(t):''}<div class="gz" style="color:${col}">${g.zn}</div></div>`}).join('');
+}
+function gFillLevels(){$('glevels').innerHTML=GLV.map((l,i)=>`<button type="button" data-gl="${i+1}" aria-pressed="${glevel===i+1}"><b>${i+1}</b>${l.name}</button>`).join('');$('gdesc').textContent='Level '+glevel+': '+GLV[glevel-1].desc}
+function gSetLevel(l){glevel=Math.max(1,Math.min(5,l));store.set('glevel',glevel);if(glevel===5)$('gfast').checked=true;gFillLevels();if(!gplaying){gpat=gPick();gdraw()}}
+function gPick(){const p=GLV[glevel-1].pool;let x;for(let i=0;i<8;i++){x=p[Math.floor(Math.random()*p.length)];if(x!==gprev)break}gprev=x;return x}
+function gSetStage(cls,big,sub){const st=$('gstage');st.className='gstage '+cls;$('gstat').textContent=big;$('gsub').textContent=sub}
+function gdraw(){gFillLevels();$('gbeats').innerHTML=gBeatsHTML(gpat,false);$('ground').textContent=ground;$('gbpmnow').textContent=Math.round(gbpm||+$('gtempo').value)}
+function gHL(i){document.querySelectorAll('#gbeats .gbeat').forEach(e=>e.classList.toggle('on',+e.dataset.gb===i))}
+/* decide what the next bar is */
+function gNextBar(){
+  const prev=gbar;
+  if(!prev)return {type:'count'};
+  if(prev.type==='count'||prev.type==='lava'){return {type:'call',pat:gPick()}}
+  if(prev.type==='call')return {type:'echo',pat:prev.pat};
+  /* after an echo: a new round */
+  ground++;
+  if($('gfast').checked)gbpm=Math.min(160,gbpm+(glevel===5?6:4));
+  if($('glava').checked&&ground>=2&&!glastLava&&Math.random()<0.28){glastLava=true;return {type:'lava'}}
+  glastLava=false;
+  return {type:'call',pat:gPick()};
+}
+function gsched(){
+  const c=ac();
+  while(gnext<c.currentTime+0.12){
+    if(gbeat===0){gbar=gNextBar();gq.push({t:gnext,bar:gbar,round:ground,bpm:gbpm})}
+    const spb=60/gbpm,b=gbar;
+    if(b.type==='count')click(gnext,gbeat===0);
+    else if(b.type==='echo')click(gnext,false);
+    else if(b.type==='call'){const g=GT[b.pat[gbeat]];if(g.z){bucketSound(g.z,gnext);if(g.n===2)bucketSound(g.z,gnext+spb/2)}}
+    gq.push({t:gnext,beat:gbeat,type:b.type});
+    gnext+=spb;gbeat=(gbeat+1)%4;
+  }
+}
+function gApplyBar(e){
+  const b=e.bar;$('ground').textContent=e.round;$('gbpmnow').textContent=Math.round(e.bpm);
+  if(b.type==='count'){gSetStage('count','Get ready','Sticks ready on the bucket');$('gbeats').innerHTML=gBeatsHTML('SSSS',true)}
+  else if(b.type==='call'){gpat=b.pat;gSetStage('listen','Listen','The bucket plays first');$('gbeats').innerHTML=gBeatsHTML(b.pat,false)}
+  else if(b.type==='echo'){gSetStage('turn','Your turn!','Echo it back');$('gbeats').innerHTML=gBeatsHTML(b.pat,$('ghide').checked)}
+  else {gSetStage('lava','LAVA!','Sticks up! Freeze!');$('gbeats').innerHTML=gBeatsHTML('----',true)}
+}
+function gstart(){
+  const c=ac();gstop();gplaying=true;gbar=null;gbeat=0;ground=0;glastLava=true;gbpm=+$('gtempo').value;gnext=c.currentTime+0.15;
+  $('gplay').textContent='Stop';$('gplay').classList.add('on');
+  gsched();gtimer=setInterval(gsched,25);
+  const tick=()=>{const now=c.currentTime;while(gq.length&&gq[0].t<=now){const e=gq.shift();if(e.bar)gApplyBar(e);else{gHL(e.type==='lava'?-1:e.beat);if(e.type==='count')$('gstat').textContent=String(e.beat+1)}}graf=requestAnimationFrame(tick)};
+  graf=requestAnimationFrame(tick);
+}
+function gstop(){
+  clearInterval(gtimer);cancelAnimationFrame(graf);gq=[];if(gplaying)hush();
+  const was=gplaying;gplaying=false;$('gplay').textContent='Start';$('gplay').classList.remove('on');
+  if(was){gSetStage('listen','Nice work!','Round '+ground+' reached. Press Start to go again.');gHL(-1);$('gbeats').innerHTML=gBeatsHTML(gpat,false)}
+}
+$('gplay').onclick=()=>gplaying?gstop():gstart();
+$('glevels').onclick=e=>{const b=e.target.closest('[data-gl]');if(b)gSetLevel(+b.dataset.gl)};
+$('gtempo').oninput=()=>{const v=+$('gtempo').value;$('gbpmv').textContent=v+' bpm';store.set('gtempo',v);if(!gplaying){gbpm=v;$('gbpmnow').textContent=v}};
+$('gtempo').value=store.get('gtempo',92);$('gtempo').oninput();
+$('gshow').onchange=()=>{store.set('gshow2',$('gshow').value);if(!gplaying)$('gbeats').innerHTML=gBeatsHTML(gpat,false)};
+$('gshow').value=store.get('gshow2','wd');
+gpat=gPick();
 
 fillTunes();fillLevels();$('tempo').value=tune.bpm;$('tempo').oninput();
 const ro=new ResizeObserver(()=>{if(level>1)drawStaff();rehl()});ro.observe($('score').parentElement);
