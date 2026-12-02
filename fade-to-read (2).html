@@ -139,6 +139,12 @@ textarea{width:100%;min-height:110px;border-radius:12px;border:1px solid var(--l
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .prim{background:var(--cyan);color:#0b1a2b}}
 #msg{font-size:14px;color:var(--mute)}
 .note{font-size:13px;color:var(--mute);margin-top:12px}
+.lib-group{font:600 15px Fredoka,sans-serif;margin:12px 0 4px;color:var(--ink)}
+.lib-group:first-child{margin-top:0}
+.lib-row{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.lib-row .lib-open{flex:1;text-align:left;min-height:40px}
+.lib-row .lib-link{min-height:40px;padding:0 12px;white-space:nowrap}
+#libList{max-height:360px;overflow:auto;padding-right:4px}
 .loopr{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 6px 10px;padding:6px 10px;border-radius:14px;background:#f1ecfa;font:600 15px Fredoka,sans-serif;color:#1d1530}
 .loopr.set{background:#d7f5f9;outline:2px solid var(--cyan)}
 .loopr select{min-height:40px;background:#fff;border:1px solid #cfc4e3;padding:0 8px;font:600 16px Fredoka,sans-serif}
@@ -336,6 +342,13 @@ code{background:light-dark(#efe9fa,#2a1d47);padding:1px 6px;border-radius:6px;fo
       <li>Bass view uses a 4-string bass (E A D G). The sheet switches to bass tab with rhythm stems underneath, and fades the same way: coloured fret numbers with letters, then letters underneath, then black tab. The song moves down by octaves into the bass range, and the fretboard shows the lowest fret position.</li>
       <li>Glock view shows a classroom glockenspiel (C to E, two octaves and a bit). The song moves up or down by octaves to fit the bars, and any sharp or flat bars it needs are shown in the top row. Tap a bar to hear it.</li>
     </ol>
+  </div>
+  <div class="card teacher-only">
+    <h2>Song library</h2>
+    <p style="margin-top:0">Your saved songs. Tap one to load it into every trainer, just like dropping in the file. <b>Student link</b> copies a short link that opens straight to that song.</p>
+    <div id="libList" aria-live="polite"><p class="note" style="margin-top:0">Loading songs...</p></div>
+    <div class="row"><button type="button" class="sec" id="libRefresh">Refresh list</button><span id="libMsg" aria-live="polite" style="font-size:14px;color:var(--mute)"></span></div>
+    <p class="note">To add a song, upload the MIDI or MusicXML file to the <code>songs</code> folder of the site on GitHub. Short file names work best, for example <code>ode-to-joy.mid</code>. To set titles, headings and order, edit <code>songs/songs.txt</code>: one file per line, as <code>Title | file-name.mid</code>, with a line starting <code>#</code> for a heading such as <code># Year 7</code>.</p>
   </div>
   <div class="card teacher-only">
     <h2>Drop in your own music</h2>
@@ -2251,7 +2264,7 @@ async function pack(obj){const u=new TextEncoder().encode(JSON.stringify(obj));r
 async function unpack(str){return JSON.parse(await new Response(new Blob([fromB62(str)]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text())}
 const rowHex=a=>{let o='';for(let i=0;i<a.length;i+=16)o+=hex16(a.slice(i,i+16).concat(Array(Math.max(0,16-a.slice(i,i+16).length)).fill(false)));return o};
 const inClaude=(()=>{try{return /claude\.ai/.test(document.referrer)||/claude\.ai/.test((location.ancestorOrigins&&location.ancestorOrigins[0])||'')}catch(e){return false}})();
-function defaultBase(){const saved=store.get('base','');if(saved)return saved;if(!inClaude&&/^https?:/.test(location.protocol)&&window.top===window)return location.href.split('#')[0];return ART}
+function defaultBase(){const saved=store.get('base','');if(saved)return saved;if(!inClaude&&/^https?:/.test(location.protocol)&&window.top===window)return location.href.split('#')[0].split('?')[0];return ART}
 const melObj=(t,b,v)=>({t:'m',n:t.name,b,...encMel(t.staves&&t.staves.length?t.staves:[{notes:t.notes||parse(t.src).notes}],v,t.ts)});
 function drumObj(d,b){const p={};RK.forEach(k=>{if(d[k].some(Boolean))p[k]=rowHex(d[k])});const o={t:'d',n:d.name,b,l:d.h.length,p,d:d.div};if(d.ts)o.m=d.ts;return o}
 function bucketObj(s,b){const o=bEnc(s);o.b=b;delete o.lk;return o}
@@ -2448,6 +2461,88 @@ fillTunes();fillLevels();$('tempo').value=tune.bpm;$('tempo').oninput();
 const ro=new ResizeObserver(()=>{if(level>1)drawStaff();rehl()});ro.observe($('score').parentElement);
 setMode(store.get('mode','melody'));
 readHash();
+/* ---------- Song library: MIDI and MusicXML files kept in the site's songs folder ----------
+   songs/songs.txt (optional) lists them: "Title | file.mid" per line, "# Heading" for a group.
+   Without songs.txt the list comes from GitHub's folder listing (teacher view only).
+   page?song=name opens a song straight away in the student view. */
+{
+const LIB_DIR='songs/',SONG_EXT=/\.(mid|midi|mxl|musicxml|xml)$/i;
+const onWeb=/^https?:$/.test(location.protocol)&&!window.R2P_SONG;
+const stemOf=f=>decodeURIComponent(f.split('/').pop()).replace(SONG_EXT,'');
+const titleOf=f=>{const t=stemOf(f).replace(/[-_]+/g,' ').trim();return t.charAt(0).toUpperCase()+t.slice(1)};
+const songKey=e=>slug(stemOf(e.file));
+let libSongs=null;
+function parseLibText(txt){
+  const out=[];let group='';
+  txt.split(/\r?\n/).forEach(line=>{
+    const l=line.trim();if(!l)return;
+    if(l.startsWith('#')){group=l.replace(/^#+\s*/,'');return}
+    const bar=l.lastIndexOf('|');
+    const file=(bar>=0?l.slice(bar+1):l).trim(),title=bar>=0?l.slice(0,bar).trim():'';
+    if(file&&SONG_EXT.test(file))out.push({file,title:title||titleOf(file),group});
+  });
+  return out;
+}
+async function githubListing(){
+  const h=location.hostname,m=/^([a-z0-9-]+)\.github\.io$/i.exec(h);if(!m)throw new Error('no songs.txt found');
+  const parts=location.pathname.split('/').filter(Boolean),repo=parts.length>1?parts[0]:h;
+  const r=await fetch(`https://api.github.com/repos/${m[1]}/${repo}/contents/${LIB_DIR.replace(/\/$/,'')}`,{cache:'no-cache'});
+  if(r.status===404)return [];
+  if(!r.ok)throw new Error(r.status===403?'GitHub is busy right now. Try again in a few minutes, or add a songs.txt file':'GitHub said '+r.status);
+  const items=await r.json();
+  return items.filter(x=>x.type==='file'&&SONG_EXT.test(x.name)).map(x=>({file:x.name,title:titleOf(x.name),group:''})).sort((a,b)=>a.title.localeCompare(b.title));
+}
+async function getLib(fresh){
+  if(libSongs&&!fresh)return libSongs;
+  const r=await fetch(LIB_DIR+'songs.txt',{cache:'no-cache'});
+  libSongs=r.ok?parseLibText(await r.text()):await githubListing();
+  return libSongs;
+}
+async function openLibSong(e,asStudent){
+  const url=LIB_DIR+e.file.split('/').map(encodeURIComponent).join('/');
+  $('fmsg').textContent='Loading '+e.title+'...';
+  const r=await fetch(url,{cache:'no-cache'});if(!r.ok)throw new Error("couldn't find "+e.file);
+  const blob=await r.blob(),ext=(e.file.match(SONG_EXT)||['.mid'])[0];
+  await importFile(new File([blob],e.title+ext));
+  if(asStudent)showShared(e.title);
+}
+function studentLink(e){return location.origin+location.pathname+'?song='+songKey(e)}
+function drawLib(list){
+  const box=$('libList');box.innerHTML='';
+  if(!list.length){box.innerHTML='<p class="note" style="margin-top:0">No songs yet. Upload MIDI or MusicXML files to the <code>songs</code> folder on GitHub, then tap Refresh list.</p>';return}
+  let last=null;
+  list.forEach(e=>{
+    if(e.group&&e.group!==last){const g=document.createElement('div');g.className='lib-group';g.textContent=e.group;box.appendChild(g)}
+    last=e.group;
+    const row=document.createElement('div');row.className='lib-row';
+    const open=document.createElement('button');open.type='button';open.className='sec lib-open';open.textContent=e.title;
+    open.onclick=async()=>{$('libMsg').textContent='';try{await openLibSong(e,false)}catch(err){$('libMsg').textContent="Couldn't load it: "+err.message}};
+    const link=document.createElement('button');link.type='button';link.className='sec lib-link';link.textContent='Student link';
+    link.title='Copy a short link that opens '+e.title+' for students';
+    link.onclick=async()=>{const u=studentLink(e);try{await navigator.clipboard.writeText(u);$('libMsg').textContent='Copied: '+u}catch(err){$('libMsg').textContent='Copy this link: '+u}};
+    row.append(open,link);box.appendChild(row);
+  });
+}
+async function refreshLib(fresh){
+  if(!onWeb){$('libList').innerHTML='<p class="note" style="margin-top:0">The song library works on the live site (github.io), not in a preview or saved copy.</p>';return}
+  $('libMsg').textContent=fresh?'Checking for new songs...':'';
+  try{drawLib(await getLib(fresh));if(fresh)$('libMsg').textContent='Up to date.'}
+  catch(err){$('libList').innerHTML='';$('libMsg').textContent="Couldn't load the song list: "+err.message}
+}
+$('libRefresh').onclick=()=>refreshLib(true);
+/* ?song=name: load that song for students (a #link from Share with class wins if both are there) */
+const want=new URLSearchParams(location.search).get('song');
+if(onWeb&&want&&!location.hash){
+  const key=slug(want);
+  (async()=>{
+    let e=null;
+    try{const r=await fetch(LIB_DIR+'songs.txt',{cache:'no-cache'});if(r.ok){libSongs=parseLibText(await r.text());e=libSongs.find(x=>songKey(x)===key||slug(x.title)===key)}}catch(err){}
+    if(!e){for(const x of ['.mid','.midi','.mxl','.musicxml','.xml']){try{const r=await fetch(LIB_DIR+key+x,{method:'HEAD',cache:'no-cache'});if(r.ok){e={file:key+x,title:titleOf(key)};break}}catch(err){}}}
+    if(!e){$('fmsg').textContent="Couldn't find the song "+want+'.';return}
+    try{await openLibSong(e,true);window.scrollTo({top:0,behavior:'auto'})}catch(err){}
+  })();
+}else if(!document.body.classList.contains('student'))refreshLib(false);
+}
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{if(mode==='drums')drawDrums();else if(mode==='bucket')drawBucket();else if(level>1)drawStaff()});
 }
 </script>
