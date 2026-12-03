@@ -986,7 +986,11 @@ function gtrMap(){
 /* bass: the file's string and fret when they match the note, else the lowest position */
 function bassTab(i){const n=notes[i],m=bassMap().map[i];if(m==null)return null;const x=curStaff();
   if(n&&n.tb&&x&&x.it==='b'&&n.tb.s<4&&BS[n.tb.s]+n.tb.f===m)return {s:n.tb.s,f:n.tb.f,n:BN[n.tb.s]};return bassPos(m)}
-const GLO=72,GHI=100,BLO=28,BHI=55;let gCache=null,bCache=null;
+const GLO=72,GHI=100,BLO=28,BHI=55;
+/* move a pitch by octaves until it fits lo..hi */
+const fold=(m,lo,hi)=>{while(m<lo)m+=12;while(m>hi)m-=12;return m};
+/* every tone of note n on an instrument with range lo..hi, moved by the same octaves as its main note m0 */
+const chordOn=(n,m0,lo,hi)=>m0==null?[]:[m0,...(n.ch||[]).map(t=>fold(t.midi+m0-n.midi,lo,hi))].filter((m,j,a)=>a.indexOf(m)===j);let gCache=null,bCache=null;
 function glockMap(){if(!(gCache&&gCache.src===notes))gCache=fitMap(GLO,GHI);return gCache}
 function bassMap(){if(!(bCache&&bCache.src===notes))bCache=fitMap(BLO,BHI,1);return bCache}
 function fitMap(GLO,GHI,low){
@@ -1000,19 +1004,19 @@ const octTxt=(g,what)=>(g.sh>0?`Moved up ${g.sh/12===1?'an octave':g.sh/12+' oct
 const octNow=(g,n,m,dflt)=>m!=null&&(m-g.sh)!==n.midi?'Played an octave '+(m-g.sh>n.midi?'higher':'lower')+' here':dflt;
 const sndMidi=i=>{const n=notes[i];return inst==='guitar'?n.midi-12:inst==='glock'?glockMap().map[i]:inst==='bass'?bassMap().map[i]:n.midi};
 function drawGlock(n){
-  const g=glockMap(),v=$('instv'),nowEl=$('now'),cm=n&&!n.rest?g.map[cur]:null,used=new Set(g.map.filter(m=>m!=null));
+  const g=glockMap(),v=$('instv'),nowEl=$('now'),cm=n&&!n.rest?g.map[cur]:null,lit=new Set(n&&!n.rest?chordOn(n,cm,GLO,GHI):[]),used=new Set(g.map.filter(m=>m!=null));notes.forEach((x,i)=>{if(!x.rest&&g.map[i]!=null)chordOn(x,g.map[i],GLO,GHI).forEach(m=>used.add(m))});
   const nat=[],acc=[];for(let m=GLO;m<=GHI;m++){const L='C D EF G A B'[m%12];if(L!==' ')nat.push({L,m})}
-  const accName={};notes.forEach((x,i)=>{if(!x.rest&&x.acc&&g.map[i]!=null)accName[g.map[i]]=name(x)});
+  const accName={};notes.forEach((x,i)=>{if(x.rest||g.map[i]==null)return;const ms=chordOn(x,g.map[i],GLO,GHI);[x,...(x.ch||[])].forEach((t,j)=>{if(t.acc&&ms[j]!=null)accName[ms[j]]=name(t)})});
   const BW=36,GAP=4,N=nat.length,hasAcc=Object.keys(accName).length>0,AY=hasAcc?74:0,H0=150,H1=92;
   const colr=L=>level<=3?COL[L]:'#c9c4d4';
   let h=`<rect x="0" y="${AY+18}" width="${N*(BW+GAP)+GAP}" height="10" rx="5" fill="#8a6a4a"/><rect x="0" y="${AY+H0-26}" width="${N*(BW+GAP)+GAP}" height="10" rx="5" fill="#8a6a4a" opacity=".85"/>`;
-  nat.forEach((k,i)=>{const x=GAP+i*(BW+GAP),bh=H0-(H0-H1)*i/(N-1),y=AY+(H0-bh)/2,on=cm===k.m,u=used.has(k.m),c=colr(k.L),dt=level<=3&&!DARKTXT[k.L];
+  nat.forEach((k,i)=>{const x=GAP+i*(BW+GAP),bh=H0-(H0-H1)*i/(N-1),y=AY+(H0-bh)/2,on=lit.has(k.m),u=used.has(k.m),c=colr(k.L),dt=level<=3&&!DARKTXT[k.L];
     h+=`<g data-gm="${k.m}" style="cursor:pointer"><rect x="${x}" y="${y}" width="${BW}" height="${bh}" rx="6" fill="${c}" stroke="${on?'#1d1530':'#5d5475'}" stroke-width="${on?4:1.2}" opacity="${on||u||level>3?1:0.55}"/>`+
       `<circle cx="${x+BW/2}" cy="${y+9}" r="3" fill="#fff" opacity=".8"/><circle cx="${x+BW/2}" cy="${y+bh-9}" r="3" fill="#fff" opacity=".8"/>`+
       (on?`<rect x="${x-3}" y="${y-3}" width="${BW+6}" height="${bh+6}" rx="8" fill="none" stroke="#fff" stroke-width="2"/>`:'')+
       (u&&!on?`<circle cx="${x+BW/2}" cy="${y+bh/2-16}" r="6" fill="#fff" stroke="#1d1530" stroke-width="1.2"/>`:'')+
       `<text x="${x+BW/2}" y="${y+bh/2+12}" text-anchor="middle" font-family="Fredoka" font-weight="600" font-size="17" fill="${level<=3?(dt?'#fff':'#1d1530'):'#5d5475'}">${k.L}</text></g>`});
-  Object.keys(accName).map(Number).sort((a,b)=>a-b).forEach(m=>{const i=nat.findIndex(k=>k.m===m-1),x=GAP+i*(BW+GAP)+BW/2+GAP/2,on=cm===m,bh=64-20*i/(N-1),y=(AY-bh)/2+2;
+  Object.keys(accName).map(Number).sort((a,b)=>a-b).forEach(m=>{const i=nat.findIndex(k=>k.m===m-1),x=GAP+i*(BW+GAP)+BW/2+GAP/2,bh=64-20*i/(N-1),y=(AY-bh)/2+2,on=lit.has(m);
     h+=`<g data-gm="${m}" style="cursor:pointer"><rect x="${x}" y="${y}" width="${BW}" height="${bh}" rx="6" fill="${on?COL[nat[i].L]:'#2a2140'}" stroke="${on?'#fff':'#1d1530'}" stroke-width="${on?3:1}"/><text x="${x+BW/2}" y="${y+bh/2+6}" text-anchor="middle" font-family="Fredoka" font-weight="600" font-size="15" fill="#fff">${accName[m]}</text></g>`});
   v.innerHTML=usesRow()+`<svg viewBox="-2 -2 ${N*(BW+GAP)+GAP+4} ${AY+H0+4}" aria-label="Glockenspiel">${h}</svg>`;
   const accTxt=hasAcc?`Needs the ${Object.values(accName).filter((x,i,a)=>a.indexOf(x)===i).join(', ')} bar${Object.values(accName).filter((x,i,a)=>a.indexOf(x)===i).length>1?'s':''}. `:'';
@@ -1319,7 +1323,7 @@ function click(t,acc){const c=ac(),o=c.createOscillator(),g=c.createGain();o.fre
 /* the notes one staff plays for note i: the first shown staff uses the picked instrument, the rest sound as keyboard */
 function voiceOf(x,i){
   const n=x.notes[i],pri=x.notes===notes,kind=inst==='none'?'keys':inst;
-  if(pri&&(kind==='glock'||kind==='bass'))return {ms:[sndMidi(i)],kind};
+  if(pri&&(kind==='glock'||kind==='bass'))return {ms:kind==='glock'?chordOn(n,sndMidi(i),GLO,GHI):chordOn(n,sndMidi(i),BLO,BHI),kind};
   const ms=[n.midi,...(n.ch||[]).map(t=>t.midi)],dn=(pri&&kind==='guitar')||x.it==='g'?12:0;
   return {ms:ms.map(m=>m-dn),kind:pri?kind:'keys'};
 }
